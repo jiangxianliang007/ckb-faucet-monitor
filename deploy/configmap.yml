@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ckb-faucet-monitor
+  namespace: ckb-faucet
+data:
+  CKB_ADDRESS: "REPLACE_CKB_ADDRESS"
+  CWBTC_ADDRESS: "REPLACE_CWBTC_ADDRESS"
+  PUBLIC_URL: "https://faucet-new.nervos.org"

@@ -1,0 +1,7 @@
+# Add to Prometheus scrape_configs if not using ServiceMonitor or annotation discovery.
+scrape_configs:
+  - job_name: ckb-faucet-monitor
+    scrape_interval: 30s
+    scrape_timeout: 5s
+    static_configs:
+      - targets: [ckb-faucet-monitor.ckb-faucet.svc:9108]

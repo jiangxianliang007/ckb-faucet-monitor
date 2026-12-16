@@ -1,0 +1,48 @@
+groups:
+  - name: ckb-faucet
+    rules:
+      - alert: FaucetMonitorMissing
+        expr: absent(ckb_faucet_collector_success{collector="queue"})
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "Faucet 监控采集目标消失"
+      - alert: FaucetCollectionFailed
+        expr: ckb_faucet_collector_success == 0 or time() - ckb_faucet_collector_timestamp_seconds > 150
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet 采集失败或停滞 {{ $labels.collector }}'
+      - alert: FaucetEndpointFailed
+        expr: ckb_faucet_probe_success == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Faucet {{ $labels.target }} {{ $labels.route }} 探测失败'
+      - alert: FaucetQueueBacklog
+        expr: ckb_faucet_requests{state="queued"} >= 100 or ckb_faucet_oldest_request_seconds{state="queued"} > 300
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet {{ $labels.asset }} 排队达到 100 笔或最早申请已等待超过 5 分钟'
+      - alert: FaucetSettlementStalled
+        expr: ckb_faucet_oldest_request_seconds{state=~"batched|broadcast"} > 900
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: 'Faucet {{ $labels.asset }} 有申请超过 15 分钟且仍处于 {{ $labels.state }}'
+      - alert: FaucetWalletLow
+        expr: |
+          ckb_faucet_plain_ckb_balance{wallet="ckb"} < 300001
+          or ckb_faucet_plain_ckb_balance{wallet="cwbtc"} < 1000
+          or ckb_faucet_cwbtc_balance{wallet="cwbtc"} < 1000
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet {{ $labels.wallet }} 钱包余额低，请检查普通 CKB 和 cWBTC 库存'
+      - alert: FaucetIndexerLagging
+        expr: ckb_faucet_indexer_lag_blocks > 20
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet Indexer 落后节点 {{ $value }} 个块'

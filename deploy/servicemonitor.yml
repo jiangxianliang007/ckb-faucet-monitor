@@ -1,0 +1,12 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ckb-faucet-monitor
+  namespace: ckb-faucet
+spec:
+  selector:
+    matchLabels: {app: ckb-faucet-monitor}
+  endpoints:
+    - port: metrics
+      interval: 30s
+      scrapeTimeout: 5s
