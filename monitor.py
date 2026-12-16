@@ -136,7 +136,7 @@ def queue(path):
     for asset in ASSETS:
         for state in STATES:
             n, created = counts.get((asset, state), (0, now))
-            labels = f'asset="{asset}",state="{state}"' 
+            labels = f'asset="{asset}",state="{state}"'
             result['requests{' + labels + '}'] = n
             result['oldest_request_seconds{' + labels + '}'] = max(0, now - created)
     return result
@@ -234,7 +234,7 @@ def main():
         if base:
             for name in PROBES:
                 jobs.append((target + "_" + name, partial(probe, name, base, target == "local"),
-                             f'{{target="{target}",endpoint="{name}"}}'))
+                             f'{{target="{target}",route="{name}"}}'))
     for job in jobs:
         threading.Thread(target=loop, args=job, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 9108), Handler).serve_forever()

@@ -21,8 +21,14 @@ jobs:
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t monitor .
           docker run --name monitor -d -p 127.0.0.1:9108:9108 --read-only --cap-drop ALL monitor
           trap 'docker logs monitor && docker rm -f monitor' EXIT
-          curl --retry 8 --retry-connrefused -fsS http://127.0.0.1:9108/healthz
-          curl -fsS http://127.0.0.1:9108/metrics | grep -q ckb_faucet_collector_success
+          for attempt in {1..20}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:9108/healthz &&
+               curl -fsS --max-time 2 http://127.0.0.1:9108/metrics | grep -q ckb_faucet_collector_success; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
