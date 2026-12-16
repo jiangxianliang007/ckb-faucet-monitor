@@ -31,15 +31,24 @@ groups:
         labels: {severity: critical}
         annotations:
           summary: 'Faucet {{ $labels.asset }} 有申请超过 15 分钟且仍处于 {{ $labels.state }}'
-      - alert: FaucetWalletLow
-        expr: |
-          ckb_faucet_plain_ckb_balance{wallet="ckb"} < 300001
-          or ckb_faucet_plain_ckb_balance{wallet="cwbtc"} < 1000
-          or ckb_faucet_cwbtc_balance{wallet="cwbtc"} < 1000
+      - alert: FaucetCkbLow
+        expr: ckb_faucet_plain_ckb_balance{wallet="ckb"} < 300001
         for: 3m
-        labels: {severity: warning}
+        labels: {severity: warning, asset: "CKB"}
         annotations:
-          summary: 'Faucet {{ $labels.wallet }} 钱包余额低，请检查普通 CKB 和 cWBTC 库存'
+          summary: 'ckb 钱包剩余 {{ $value }} CKB，低于 300001 CKB，请补充 CKB'
+      - alert: FaucetCwbtcCapacityLow
+        expr: ckb_faucet_plain_ckb_balance{wallet="cwbtc"} < 1000
+        for: 3m
+        labels: {severity: warning, asset: "CKB"}
+        annotations:
+          summary: 'cwbtc 钱包剩余 {{ $value }} CKB，低于 1000 CKB，请补充 CKB'
+      - alert: FaucetCwbtcTokenLow
+        expr: ckb_faucet_cwbtc_balance{wallet="cwbtc"} < 1000
+        for: 3m
+        labels: {severity: warning, asset: "cWBTC"}
+        annotations:
+          summary: 'cwbtc 钱包剩余 {{ $value }} cWBTC，低于 1000 cWBTC，请补充 cWBTC'
       - alert: FaucetIndexerLagging
         expr: ckb_faucet_indexer_lag_blocks > 20
         for: 3m
@@ -52,12 +61,3 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Faucet 已暂停发币'
-      - alert: FaucetAvailableInventoryLow
-        expr: |
-          ckb_faucet_available_plain_ckb_balance{wallet="ckb"} < 300001
-          or ckb_faucet_available_plain_ckb_balance{wallet="cwbtc"} < 1000
-          or ckb_faucet_available_cwbtc_balance{wallet="cwbtc"} < 1000
-        for: 3m
-        labels: {severity: warning}
-        annotations:
-          summary: 'Faucet {{ $labels.wallet }} 钱包可用库存偏低，请检查确认数与在途占用'

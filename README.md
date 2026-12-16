@@ -7,9 +7,9 @@
 | Faucet Service 和公网域名 | 首页、健康、配置、申请查询及无效提交探测 | 30 秒 |
 | CKB RPC 与 Indexer | 创世块检查、节点和索引高度差 | 30 秒 |
 | Indexer get_cells | 两个钱包的 CKB 总量、普通 CKB 和 cWBTC | 60 秒 |
-| 可选内网 GET /api/stats | 各资产队列、最早请求年龄、Sender 是否启用、可用库存 | 15 秒，库存由 Faucet 每次盘点后间隔 60 秒刷新 |
+| 可选内网 GET /api/stats | 各资产队列、最早请求年龄、Sender 是否启用 | 15 秒 |
 
-原版 Faucet 缺少全局统计 API。默认 STATS_URL 为空，stats_enabled 为 0，不生成队列和可用库存指标。启用后，如果接口故障或快照过期，collector_success 为 0，对应数据停止输出，避免误报为零。设置了错误的接口地址时请检查采集失败告警。
+原版 Faucet 缺少全局统计 API。默认 STATS_URL 为空，stats_enabled 为 0，不生成队列指标。启用后，如果接口故障或快照过期，collector_success 为 0，对应数据停止输出，避免误报为零。设置了错误的接口地址时请检查采集失败告警。
 
 ## K8s 安装
 
@@ -46,16 +46,16 @@ curl -fsS http://127.0.0.1:9108/metrics
 kubectl -n ckb-faucet patch deployment ckb-faucet --type=strategic --patch-file deploy/remove.patch.yml
 ```
 
-## 可选的队列及库存 API
+## 可选的队列 API
 
 [配套 Faucet 功能分支](https://github.com/jiangxianliang007/ckb-faucet/tree/feat/monitor-stats-api) 增加独立监听端口。原版镜像仅添加环境变量不会提供该接口。升级 Faucet 前先确认新镜像包含该功能。默认关闭。
 
 1. 在支持该功能的 Faucet 的 ConfigMap 中添加 `FAUCET_STATS_ADDR: "0.0.0.0:9090"` 并重建 Faucet Pod。
 2. `kubectl apply -f deploy/stats-service.yml`，确认原业务 Pod 的标签为 app=ckb-faucet。
 3. 在监控的 configmap.local.yml 设置 `STATS_URL: "http://ckb-faucet-stats.ckb-faucet.svc:9090/api/stats"`。应用配置并重启监控。
-4. 等待盘点，核对 stats_enabled 为 1，queue、inventory_ckb、inventory_cwbtc 的 collector_success 都为 1。首次刷新前可能暂时不可用。
+4. 核对 stats_enabled 为 1，queue 和 stats 的 collector_success 均为 1。首次刷新前可能暂时不可用。
 
-内网统计接口无认证，返回汇总库存和请求状态。请通过集群网络策略或防火墙限制访问 9090 的来源，不要接入 ALB。ClusterIP 本身不限制其他 Pod 访问。不要把 STATS_URL 指向公共域名。
+内网统计接口无认证，仅返回队列汇总和发送器开关。请通过集群网络策略或防火墙限制访问 9090 的来源，不要接入 ALB。ClusterIP 本身不限制其他 Pod 访问。不要把 STATS_URL 指向公共域名。
 
 ## 指标
 
@@ -70,13 +70,19 @@ kubectl -n ckb-faucet patch deployment ckb-faucet --type=strategic --patch-file 
 | indexer_lag_blocks | 节点相对 Indexer 领先的块数 |
 | stats_enabled / sender_enabled | 是否配置统计接口、Faucet 启动时是否启用发送器。后者不代表发送器当前正常运行 |
 | requests / oldest_request_seconds | 按资产和 queued、batched、broadcast 分组的申请数、从最早申请创建到现在的秒数 |
-| queue_snapshot_timestamp_seconds / inventory_snapshot_timestamp_seconds | 快照时刻，队列超过 60 秒或库存超过 180 秒视为失效 |
-| available_ckb_balance / available_plain_ckb_balance | 通过 Faucet 库存筛选的 CKB 容量及其中普通 Cell 的容量。前者包含代币 Cell 占用容量 |
-| available_cwbtc_balance | Faucet 判定可用的 cWBTC 数量 |
-| available_cells / unconfirmed_cells / in_flight_cells | 可用、未达到确认数和在途占用的 Cell 数量 |
-| max_fundable_queued_claims | 当前候选批次可满足的排队笔数，受输入和找零等限制 |
+| queue_snapshot_timestamp_seconds | 快照时刻，队列快照超过 60 秒视为失效 |
 
-链上总量未扣除在途占用、确认数、费用和找零。库存接口按 Faucet 自身钱包统计，请确保配置的公开地址与实际钱包一致。
+### 补款提醒
+
+独立监控每 60 秒通过 Indexer 分页查询钱包余额，不做逐个 Cell 的存活校验。Faucet 的统计接口不查询钱包。无需启用 STATS_URL 即可使用余额告警。
+
+| 钱包 | 监控余额 | 默认告警阈值 |
+| --- | --- | --- |
+| CKB | 普通 CKB | 低于 300001 CKB |
+| cWBTC | 普通 CKB，用于容量和手续费 | 低于 1000 CKB |
+| cWBTC | cWBTC 代币 | 低于 1000 cWBTC |
+
+低余额持续 3 分钟告警。请按日常发放量调整 deploy/alerts.yml。普通 CKB 不含代币 Cell 中的容量。余额未扣除在途占用、确认数、费用和找零，不能保证下一笔发放成功。采集失败单独告警。
 
 | route | 请求 | 成功判定 |
 | --- | --- | --- |

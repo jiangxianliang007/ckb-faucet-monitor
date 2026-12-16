@@ -147,18 +147,6 @@ def queue(record, now):
     return result
 
 
-def inventory(record, now):
-    return {
-        "inventory_snapshot_timestamp_seconds": fresh(record, 180, now),
-        "available_ckb_balance": number(record["available_capacity_shannons"]) / UNIT,
-        "available_plain_ckb_balance": number(record["available_plain_shannons"]) / UNIT,
-        "available_cwbtc_balance": number(record["available_token_base"]) / UNIT,
-        **{key: number(record[key]) for key in (
-            "available_cells", "unconfirmed_cells", "in_flight_cells", "max_fundable_queued_claims"
-        )},
-    }
-
-
 def stats():
     snapshot = {}
     try:
@@ -169,13 +157,9 @@ def stats():
         snapshot = data
         return {"sender_enabled": int(data["sender_enabled"])}
     finally:
-        # Never turn a failed HTTP fetch into an empty queue or a zero wallet.
+        # Never turn a failed HTTP fetch into an empty queue.
         now = int(time.time())
         collect("queue", lambda: queue(snapshot["queue"], now), "")
-        for asset in ASSETS:
-            collect("inventory_" + asset,
-                    lambda a=asset: inventory(snapshot["wallets"][a], now),
-                    f'{{wallet="{asset}"}}')
 
 
 PROBES = {
