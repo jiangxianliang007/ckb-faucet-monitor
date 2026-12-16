@@ -12,6 +12,6 @@ metadata:
 spec:
   type: ClusterIP
   selector:
-    app: ckb-faucet
+    app: ckb-faucet-monitor
   ports:
     - {name: metrics, port: 9108, targetPort: faucet-metrics}

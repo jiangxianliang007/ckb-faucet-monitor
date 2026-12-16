@@ -1,9 +1,14 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: ckb-faucet-monitor
+  name: ckb-faucet-monitor-api
   namespace: ckb-faucet
 data:
+  FAUCET_URL: "http://ckb-faucet.ckb-faucet.svc:3000"
+  PUBLIC_URL: "https://faucet-new.nervos.org"
+  # Only enable after deploying the optional internal stats API.
+  STATS_URL: ""
+  FAUCET_PUDGE_RPC: "http://explorer-testnet-ckb.explorer-testnet:8114"
+  FAUCET_PUDGE_INDEXER: "http://explorer-testnet-ckb.explorer-testnet:8114"
   CKB_ADDRESS: "REPLACE_CKB_ADDRESS"
   CWBTC_ADDRESS: "REPLACE_CWBTC_ADDRESS"
-  PUBLIC_URL: "https://faucet-new.nervos.org"

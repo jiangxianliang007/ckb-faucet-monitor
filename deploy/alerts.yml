@@ -2,7 +2,7 @@ groups:
   - name: ckb-faucet
     rules:
       - alert: FaucetMonitorMissing
-        expr: absent(ckb_faucet_collector_success{collector="queue"})
+        expr: absent(ckb_faucet_stats_enabled)
         for: 3m
         labels: {severity: critical}
         annotations:
@@ -46,3 +46,18 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Faucet Indexer 落后节点 {{ $value }} 个块'
+      - alert: FaucetSenderDisabled
+        expr: ckb_faucet_sender_enabled == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet 已暂停发币'
+      - alert: FaucetAvailableInventoryLow
+        expr: |
+          ckb_faucet_available_plain_ckb_balance{wallet="ckb"} < 300001
+          or ckb_faucet_available_plain_ckb_balance{wallet="cwbtc"} < 1000
+          or ckb_faucet_available_cwbtc_balance{wallet="cwbtc"} < 1000
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet {{ $labels.wallet }} 钱包可用库存偏低，请检查确认数与在途占用'

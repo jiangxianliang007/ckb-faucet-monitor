@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ckb-faucet-monitor
+  namespace: ckb-faucet
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ckb-faucet-monitor}
+  template:
+    metadata:
+      labels: {app: ckb-faucet-monitor}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/arch: amd64
+      imagePullSecrets:
+        - name: ghcr-registry
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: monitor
+          image: ghcr.io/jiangxianliang007/ckb-faucet-monitor:sha-90ab1f2
+          ports:
+            - {name: faucet-metrics, containerPort: 9108}
+          envFrom:
+            - configMapRef: {name: ckb-faucet-monitor-api}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 20m, memory: 48Mi}
+            limits: {cpu: 300m, memory: 160Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: faucet-metrics}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: faucet-metrics}
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 3
