@@ -7,7 +7,7 @@
 | Faucet Service 和公网域名 | 首页、健康、配置、申请查询及无效提交探测 | 30 秒 |
 | CKB RPC 与 Indexer | 创世块检查、节点和索引高度差 | 30 秒 |
 | Indexer get_cells | 两个钱包的 CKB 总量、普通 CKB 和 cWBTC | 60 秒 |
-| 可选内网 GET /api/stats | 各资产队列、最早请求年龄、Sender 是否启用 | 15 秒 |
+| 可选内网 GET /api/stats | 各资产队列、最早请求年龄 | 15 秒 |
 
 原版 Faucet 缺少全局统计 API。默认 STATS_URL 为空，stats_enabled 为 0，不生成队列指标。启用后，如果接口故障或快照过期，collector_success 为 0，对应数据停止输出，避免误报为零。设置了错误的接口地址时请检查采集失败告警。
 
@@ -55,7 +55,7 @@ kubectl -n ckb-faucet patch deployment ckb-faucet --type=strategic --patch-file 
 3. 在监控的 configmap.local.yml 设置 `STATS_URL: "http://ckb-faucet-stats.ckb-faucet.svc:9090/api/stats"`。应用配置并重启监控。
 4. 核对 stats_enabled 为 1，queue 和 stats 的 collector_success 均为 1。首次刷新前可能暂时不可用。
 
-内网统计接口无认证，仅返回队列汇总和发送器开关。请通过集群网络策略或防火墙限制访问 9090 的来源，不要接入 ALB。ClusterIP 本身不限制其他 Pod 访问。不要把 STATS_URL 指向公共域名。
+内网统计接口无认证，仅返回队列汇总。请通过集群网络策略或防火墙限制访问 9090 的来源，不要接入 ALB。ClusterIP 本身不限制其他 Pod 访问。不要把 STATS_URL 指向公共域名。
 
 ## 指标
 
@@ -68,7 +68,7 @@ kubectl -n ckb-faucet patch deployment ckb-faucet --type=strategic --patch-file 
 | ckb_balance / plain_ckb_balance | 每钱包的总容量、无 type 且数据为空的容量，单位 CKB |
 | cwbtc_balance | 匹配 Pudge cWBTC type script 的余额，16 字节小端，经 10^8 换算 |
 | indexer_lag_blocks | 节点相对 Indexer 领先的块数 |
-| stats_enabled / sender_enabled | 是否配置统计接口、Faucet 启动时是否启用发送器。后者不代表发送器当前正常运行 |
+| stats_enabled | 是否配置队列统计接口 |
 | requests / oldest_request_seconds | 按资产和 queued、batched、broadcast 分组的申请数、从最早申请创建到现在的秒数 |
 | queue_snapshot_timestamp_seconds | 快照时刻，队列快照超过 60 秒视为失效 |
 

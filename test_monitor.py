@@ -19,9 +19,9 @@ class TestMonitor(unittest.TestCase):
         now = int(time.time())
         claims = {a: {s: dict(count=0, oldest_at=0) for s in m.STATES} for a in m.ASSETS}
         claims["ckb"]["queued"] = dict(count=2, oldest_at=now - 90)
-        data = dict(version=1, sender_enabled=True, queue=dict(updated_at=now, claims=claims))
+        data = dict(version=1, queue=dict(updated_at=now, claims=claims))
         request.return_value = 200, json.dumps(data)
-        self.assertEqual(m.stats(), {"sender_enabled": 1})
+        self.assertEqual(m.stats(), {})
         request.assert_called_once_with(m.STATS)
         self.assertIn('ckb_faucet_requests{asset="ckb",state="queued"} 2', m.cache["queue"])
         data["queue"]["updated_at"] -= 100

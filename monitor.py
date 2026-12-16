@@ -152,10 +152,10 @@ def stats():
     try:
         status, raw = request(STATS)
         data = json.loads(raw)
-        if status != 200 or data["version"] != 1 or type(data["sender_enabled"]) is not bool:
+        if status != 200 or data["version"] != 1 or "queue" not in data:
             raise ValueError("invalid stats endpoint")
         snapshot = data
-        return {"sender_enabled": int(data["sender_enabled"])}
+        return {}
     finally:
         # Never turn a failed HTTP fetch into an empty queue.
         now = int(time.time())

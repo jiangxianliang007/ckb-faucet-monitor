@@ -55,9 +55,3 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Faucet Indexer 落后节点 {{ $value }} 个块'
-      - alert: FaucetSenderDisabled
-        expr: ckb_faucet_sender_enabled == 0
-        for: 2m
-        labels: {severity: warning}
-        annotations:
-          summary: 'Faucet 已暂停发币'
