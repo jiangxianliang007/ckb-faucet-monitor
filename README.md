@@ -48,14 +48,12 @@ kubectl -n ckb-faucet patch deployment ckb-faucet --type=strategic --patch-file 
 
 ## 可选的队列 API
 
-[配套 Faucet 功能分支](https://github.com/jiangxianliang007/ckb-faucet/tree/feat/monitor-stats-api) 增加独立监听端口。原版镜像仅添加环境变量不会提供该接口。升级 Faucet 前先确认新镜像包含该功能。默认关闭。
+[配套 Faucet 功能分支](https://github.com/jiangxianliang007/ckb-faucet/tree/feat/monitor-stats-api) 在现有 HTTP 端口提供 GET /api/stats，默认关闭。使用包含此功能的 Faucet 镜像，原版镜像仅设置环境变量不会增加接口。无需新增 Service 或端口。
 
-1. 在支持该功能的 Faucet 的 ConfigMap 中添加 `FAUCET_STATS_ADDR: "0.0.0.0:9090"` 并重建 Faucet Pod。
-2. `kubectl apply -f deploy/stats-service.yml`，确认原业务 Pod 的标签为 app=ckb-faucet。
-3. 在监控的 configmap.local.yml 设置 `STATS_URL: "http://ckb-faucet-stats.ckb-faucet.svc:9090/api/stats"`。应用配置并重启监控。
-4. 核对 stats_enabled 为 1，queue 和 stats 的 collector_success 均为 1。首次刷新前可能暂时不可用。
-
-内网统计接口无认证，仅返回队列汇总。请通过集群网络策略或防火墙限制访问 9090 的来源，不要接入 ALB。ClusterIP 本身不限制其他 Pod 访问。不要把 STATS_URL 指向公共域名。
+1. 如果公网 ALB 转发全部路径，启用后公网也能请求此接口。要保持内网访问，先在所有公网入口对该 Faucet 域名的 /api/stats 设置拒绝规则，包括可直连的 ALB。此接口无认证，仅返回队列汇总。
+2. 在 Faucet 的 ConfigMap 中设置 `FAUCET_STATS_ENABLED: "true"` 并重启 Faucet，旧版实验配置 FAUCET_STATS_ADDR 已停用。
+3. 在监控的 configmap.local.yml 设置 `STATS_URL: "http://ckb-faucet.ckb-faucet.svc:3000/api/stats"`，应用配置并重启监控。留空可关闭队列监控。
+4. 确认 stats_enabled 为 1，queue 和 stats 的 collector_success 均为 1。首次刷新前快照可能为空。若曾部署实验版独立统计 Service，迁移完成后可清理旧的 ckb-faucet-stats Service。
 
 ## 指标
 

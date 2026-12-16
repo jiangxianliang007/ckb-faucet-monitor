@@ -16,6 +16,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jiangxianliang007/ckb-faucet
-          ref: 6fc2e6f559edee50dce5d677e75e418feef6f849
+          ref: 41be41f06f5928484b733386a8122b1daeeb7866
           persist-credentials: false
       - run: cargo test --locked --manifest-path faucet/Cargo.toml --bin faucet monitor_api
