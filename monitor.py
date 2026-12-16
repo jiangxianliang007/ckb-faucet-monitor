@@ -2,11 +2,9 @@
 import json
 import logging
 import os
-import sqlite3
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -20,8 +18,8 @@ CWBTC = {
     "args": "0x9a1086531ed6dc69e0bd44cef5278e03faf3015b31aff60b08fb87663ce8507100000000",
 }
 GENESIS = "0x10639e0895502b5688a6be8cf69460d76541bfa4821629d86d62ba0aae3f9606"
-BASE = os.getenv("FAUCET_URL", "http://127.0.0.1:3000").rstrip("/")
-DB = os.getenv("FAUCET_DB", "/var/lib/faucet/pudge-dual.db")
+BASE = os.getenv("FAUCET_URL", "http://ckb-faucet.ckb-faucet.svc:3000").rstrip("/")
+STATS = os.getenv("STATS_URL", "").strip()
 RPC = os.getenv("FAUCET_PUDGE_RPC", "")
 INDEXER = os.getenv("FAUCET_PUDGE_INDEXER") or RPC
 PREFIX = "ckb_faucet_"
@@ -118,28 +116,66 @@ def balance(script):
     raise ValueError("page limit")
 
 
-def queue(path):
-    # Keep WAL semantics. immutable=1 would miss recent transactions.
-    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
-    try:
-        db.execute("PRAGMA query_only=ON")
-        deadline = time.monotonic() + 3
-        db.set_progress_handler(lambda: int(time.monotonic() > deadline), 10000)
-        rows = db.execute("""SELECT asset,status,count(*),min(created_at)
-            FROM claims WHERE status IN ('queued','batched','broadcast')
-            GROUP BY asset,status""").fetchall()
-    finally:
-        db.close()
-    now = int(time.time())
-    counts = {(a, s): (n, created) for a, s, n, created in rows}
-    result = {}
+def number(value):
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        value = int(value)
+    if type(value) is not int or value < 0:
+        raise ValueError("invalid number")
+    return value
+
+
+def fresh(record, ttl, now):
+    stamp = number(record["updated_at"])
+    if not -15 <= now - stamp <= ttl:
+        raise ValueError("stale snapshot")
+    return stamp
+
+
+def queue(record, now):
+    stamp = fresh(record, 60, now)
+    result = {"queue_snapshot_timestamp_seconds": stamp}
     for asset in ASSETS:
         for state in STATES:
-            n, created = counts.get((asset, state), (0, now))
+            item = record["claims"][asset][state]
+            n = number(item["count"])
+            oldest = number(item["oldest_at"])
+            if n and not 0 < oldest <= stamp:
+                raise ValueError("invalid claim timestamp")
             labels = f'asset="{asset}",state="{state}"'
             result['requests{' + labels + '}'] = n
-            result['oldest_request_seconds{' + labels + '}'] = max(0, now - created)
+            result['oldest_request_seconds{' + labels + '}'] = max(0, now - oldest) if n else 0
     return result
+
+
+def inventory(record, now):
+    return {
+        "inventory_snapshot_timestamp_seconds": fresh(record, 180, now),
+        "available_ckb_balance": number(record["available_capacity_shannons"]) / UNIT,
+        "available_plain_ckb_balance": number(record["available_plain_shannons"]) / UNIT,
+        "available_cwbtc_balance": number(record["available_token_base"]) / UNIT,
+        **{key: number(record[key]) for key in (
+            "available_cells", "unconfirmed_cells", "in_flight_cells", "max_fundable_queued_claims"
+        )},
+    }
+
+
+def stats():
+    snapshot = {}
+    try:
+        status, raw = request(STATS)
+        data = json.loads(raw)
+        if status != 200 or data["version"] != 1 or type(data["sender_enabled"]) is not bool:
+            raise ValueError("invalid stats endpoint")
+        snapshot = data
+        return {"sender_enabled": int(data["sender_enabled"])}
+    finally:
+        # Never turn a failed HTTP fetch into an empty queue or a zero wallet.
+        now = int(time.time())
+        collect("queue", lambda: queue(snapshot["queue"], now), "")
+        for asset in ASSETS:
+            collect("inventory_" + asset,
+                    lambda a=asset: inventory(snapshot["wallets"][a], now),
+                    f'{{wallet="{asset}"}}')
 
 
 PROBES = {
@@ -224,7 +260,10 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     from functools import partial
-    jobs = [("queue", partial(queue, DB), "", 15), ("node", node)]
+    jobs = [("node", node)]
+    cache["settings"] = [f"{PREFIX}stats_enabled {int(bool(STATS))}"]
+    if STATS:
+        jobs.append(("stats", stats, "", 15))
     for asset in ASSETS:
         # A bad wallet address must not prevent API and queue monitoring.
         address = os.getenv(asset.upper() + "_ADDRESS", "")

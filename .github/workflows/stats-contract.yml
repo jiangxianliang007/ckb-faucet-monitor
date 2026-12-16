@@ -1,0 +1,21 @@
+name: Verify optional Faucet stats API
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/stats-contract.yml']
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jiangxianliang007/ckb-faucet
+          ref: 4dfe634a2cd0471bb06a0f29af66360064a70aa6
+          persist-credentials: false
+      - run: cargo test --locked --manifest-path faucet/Cargo.toml --bin faucet monitor_api

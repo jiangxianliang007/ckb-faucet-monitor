@@ -1,6 +1,4 @@
 import json
-import sqlite3
-import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -16,26 +14,31 @@ class TestMonitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.lock(addr[:-1] + "x")
 
-    def test_wal(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = tmp + "/faucet.db"
-            db = sqlite3.connect(path)
-            self.addCleanup(db.close)
-            db.execute("PRAGMA journal_mode=WAL")
-            db.execute("CREATE TABLE claims(asset,status,created_at)")
-            now = int(time.time())
-            db.executemany("INSERT INTO claims VALUES(?,?,?)", [
-                ("ckb", "queued", now - 85), ("ckb", "queued", now),
-                ("cwbtc", "broadcast", now), ("ckb", "confirmed", 1)])
-            db.commit()
-            result = m.queue(path)
-            db.close()
-            self.assertEqual(result['requests{asset="ckb",state="queued"}'], 2)
-            self.assertEqual(result['requests{asset="cwbtc",state="broadcast"}'], 1)
-            self.assertGreaterEqual(result['oldest_request_seconds{asset="ckb",state="queued"}'], 85)
-            self.assertEqual(sum(v for k,v in result.items() if k.startswith("requests")), 3)
-            with self.assertRaises(sqlite3.Error):
-                m.queue(path + ".missing")
+    @patch("monitor.request")
+    def test_stats(self, request):
+        now = int(time.time())
+        claims = {a: {s: dict(count=0, oldest_at=0) for s in m.STATES} for a in m.ASSETS}
+        claims["ckb"]["queued"] = dict(count=2, oldest_at=now - 90)
+        wallet = dict(updated_at=now, available_capacity_shannons=200*m.UNIT,
+                      available_plain_shannons=50*m.UNIT, available_token_base="12300000000",
+                      available_cells=2, unconfirmed_cells=1, in_flight_cells=1,
+                      max_fundable_queued_claims=1)
+        data = dict(version=1, sender_enabled=True, queue=dict(updated_at=now, claims=claims),
+                    wallets=dict(ckb=None, cwbtc=wallet))
+        request.return_value = 200, json.dumps(data)
+        self.assertEqual(m.stats(), {"sender_enabled": 1})
+        request.assert_called_once_with(m.STATS)
+        self.assertIn('ckb_faucet_requests{asset="ckb",state="queued"} 2', m.cache["queue"])
+        self.assertIn('ckb_faucet_available_cwbtc_balance{wallet="cwbtc"} 123.0',
+                      m.cache["inventory_cwbtc"])
+        self.assertEqual(len(m.cache["inventory_ckb"]), 2)
+        data["queue"]["updated_at"] -= 100
+        request.return_value = 200, json.dumps(data)
+        m.stats()
+        self.assertEqual(len(m.cache["queue"]), 2)
+        self.assertEqual(m.inventory(wallet, now)["available_plain_ckb_balance"], 50)
+        with self.assertRaises(ValueError):
+            m.inventory(wallet, now + 200)
 
     @patch("monitor.rpc")
     def test_wallet_pages(self, rpc):
@@ -67,7 +70,9 @@ class TestMonitor(unittest.TestCase):
         self.assertEqual(m.probe("submit", "", True)["probe_success"], 1)
         self.assertEqual(m.probe("submit", "")["probe_success"], 0)
 
-    def test_no_false_zero(self):
-        m.collect("queue", lambda: m.queue("/missing.db"), "")
-        self.assertIn('collector_success{collector="queue"} 0', m.cache["queue"][0])
-        self.assertEqual(len(m.cache["queue"]), 2)
+    @patch("monitor.request", side_effect=TimeoutError)
+    def test_no_false_zero(self, request):
+        m.collect("stats", m.stats, "")
+        for key in ("queue", "inventory_ckb", "inventory_cwbtc", "stats"):
+            self.assertIn('collector_success{collector="' + key + '"} 0', m.cache[key][0])
+            self.assertEqual(len(m.cache[key]), 2)
