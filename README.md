@@ -36,14 +36,6 @@ curl -fsS http://127.0.0.1:9108/metrics
 
 9108 端口只供内网抓取，/healthz 仅表示监控进程可响应。通过 collector_success 和 probe_success 判断采集及各接口状态。
 
-### 从旧 sidecar 迁移
-
-如果曾部署 sha-1ee88a5，先安装并验证新 Deployment。Service 会切到独立 Pod。确认所需指标可用后再从原始 Faucet 清单移除旧 sidecar，或执行下列命令。**仅移除旧 sidecar 时需要重建 Faucet Pod，Recreate 单副本有短暂中断。** 未安装过旧版则跳过。
-
-```bash
-kubectl -n ckb-faucet patch deployment ckb-faucet --type=strategic --patch-file deploy/remove.patch.yml
-```
-
 ## 可选的队列 API
 
 上游 v0.1.7 在原有 HTTP 端口提供 `GET /api/stats`，不需要新增 9090 端口。

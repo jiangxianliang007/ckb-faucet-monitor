@@ -19,19 +19,19 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, asset: ckb, state: queued}
             exp_annotations:
-              summary: 'Faucet ckb 排队达到 100 笔或最早申请已等待超过 5 分钟'
+              summary: 'Faucet ckb queue has at least 100 claims or the oldest claim has waited over 5 minutes'
       - eval_time: 2m
         alertname: FaucetEndpointFailed
         exp_alerts:
           - exp_labels: {severity: critical, target: public, route: history}
             exp_annotations:
-              summary: 'Faucet public history 探测失败'
+              summary: 'Faucet public probe failed for history'
       - eval_time: 3m
         alertname: FaucetCwbtcCapacityLow
         exp_alerts:
           - exp_labels: {severity: warning, asset: CKB, wallet: cwbtc}
             exp_annotations:
-              summary: 'cwbtc 钱包剩余 999 CKB，低于 1000 CKB，请补充 CKB'
+              summary: 'Top up the cWBTC wallet. Its balance of 999 CKB is below 1000 CKB'
       - eval_time: 3m
         alertname: FaucetCwbtcTokenLow
         exp_alerts: []
