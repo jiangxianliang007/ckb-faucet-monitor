@@ -10,5 +10,6 @@ data:
   STATS_URL: "http://ckb-faucet.ckb-faucet.svc:3000/api/stats"
   FAUCET_PUDGE_RPC: "http://explorer-testnet-ckb.explorer-testnet:8114"
   FAUCET_PUDGE_INDEXER: "http://explorer-testnet-ckb.explorer-testnet:8114"
+  # Both wallets accept testnet single-sig addresses in full Bech32m or short Bech32 format.
   CKB_ADDRESS: "REPLACE_CKB_ADDRESS"
   CWBTC_ADDRESS: "REPLACE_CWBTC_ADDRESS"
