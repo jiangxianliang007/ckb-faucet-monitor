@@ -14,6 +14,37 @@ class TestMonitor(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.lock(addr[:-1] + "x")
 
+    @patch("monitor.rpc")
+    def test_same_wallet_both_formats(self, rpc):
+        # RFC 0021 single-sig examples re-encoded for testnet.
+        short = "ckt1qyqt8xaupvm8837nv3gtc9x0ekkj64vud3jq5t63cs"
+        full = "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqdnnw7qkdnnclfkg59uzn8umtfd2kwxceqgutnjd"
+        script = dict(code_hash=m.SIGHASH, hash_type="type", args="0xb39bbc0b3673c7d36450bc14cfcdad2d559c6c64")
+        cells = [
+            dict(output=dict(lock=script, capacity=hex(200 * m.UNIT), type=None), output_data="0x"),
+            dict(output=dict(lock=script, capacity=hex(150 * m.UNIT), type=m.CWBTC),
+                 output_data="0x" + (3 * m.UNIT).to_bytes(16, "little").hex()),
+        ]
+        rpc.side_effect = [dict(objects=cells, last_cursor="0x01"), dict(objects=[])] * 2
+        for address in (short, full):
+            self.assertEqual(m.lock(address), script)
+            self.assertEqual(m.balance(m.lock(address)),
+                             dict(ckb_balance=350, plain_ckb_balance=200, cwbtc_balance=3))
+        self.assertEqual(rpc.call_args_list[:2], rpc.call_args_list[2:])
+
+    def test_reject_invalid_full_addresses(self):
+        base = "qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqdnnw7qkdnnclfkg59uzn8umtfd2kwxceq"
+        for address in (
+            "ckb1" + base + "xwquc4",  # mainnet
+            "ckt1" + base + "gutnjq",  # corrupted checksum
+            "ckt1" + base + "aqmlh0",  # Bech32 instead of Bech32m
+            "ckt1" + base[:-1] + "p42lx0l",  # nonzero padding with valid checksum
+            "ckt1qzq" + base[3:] + "edd9xp",  # different lock code hash
+            "ckt1" + base,
+        ):
+            with self.subTest(address=address), self.assertRaises(ValueError):
+                m.lock(address)
+
     @patch("monitor.request")
     def test_stats(self, request):
         now = int(time.time())

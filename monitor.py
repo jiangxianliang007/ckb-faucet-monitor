@@ -27,9 +27,9 @@ PREFIX = "ckb_faucet_"
 
 
 def lock(address):
-    """Decode a Pudge short secp256k1-blake160 address (Bech32, index 0)."""
-    if not address.startswith("ckt1") or len(address) != 46:
-        raise ValueError("expected a lowercase short ckt address")
+    """Decode RFC 0021 testnet short or full addresses for the Faucet single-sig lock."""
+    if not address.startswith("ckt1") or len(address) not in (46, 97):
+        raise ValueError("expected a testnet single-sig address")
     digits = ["qpzry9x8gf2tvdw0s3jn54khce6mua7l".index(c) for c in address[4:]]
     check = 1
     hrp = list(map(ord, "ckt"))
@@ -39,12 +39,26 @@ def lock(address):
         for i, g in enumerate((0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)):
             if top >> i & 1:
                 check ^= g
+    # 22-byte short payload (Bech32) or 54-byte full payload (Bech32m).
+    if len(address) == 46:
+        prefix = bytes([0x01, 0x00])
+        checksum = 1
+    else:
+        prefix = bytes([0x00]) + bytes.fromhex(SIGHASH[2:]) + bytes([0x01])
+        checksum = 0x2BC830A3
+    if check != checksum:
+        raise ValueError("invalid address checksum")
+
     data = 0
     for digit in digits[:-6]:
         data = (data << 5) | digit
-    if check != 1 or data & 15 or data >> 164 != 0x0100:
-        raise ValueError("bad ckt checksum or unsupported lock")
-    return dict(code_hash=SIGHASH, hash_type="type", args="0x" + (data >> 4).to_bytes(22, "big")[2:].hex())
+    padding = (len(digits) - 6) * 5 % 8
+    if data & ((1 << padding) - 1):
+        raise ValueError("nonzero address padding")
+    payload = (data >> padding).to_bytes(len(prefix) + 20, "big")
+    if not payload.startswith(prefix):
+        raise ValueError("unsupported faucet lock")
+    return dict(code_hash=SIGHASH, hash_type="type", args="0x" + payload[-20:].hex())
 
 
 class NoRedirect(HTTPRedirectHandler):
