@@ -8,7 +8,9 @@ groups:
         annotations:
           summary: "Faucet 监控采集目标消失"
       - alert: FaucetCollectionFailed
-        expr: ckb_faucet_collector_success == 0 or time() - ckb_faucet_collector_timestamp_seconds > 150
+        expr: |
+          ckb_faucet_collector_success{collector!="node"} == 0
+          or time() - ckb_faucet_collector_timestamp_seconds > 150
         for: 2m
         labels: {severity: warning}
         annotations:
@@ -55,3 +57,9 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: 'Faucet Indexer 落后节点 {{ $value }} 个块'
+      - alert: FaucetChainStalled
+        expr: changes(ckb_faucet_rpc_tip_height[5m]) == 0 and count_over_time(ckb_faucet_rpc_tip_height[5m]) >= 5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Faucet RPC 返回的区块高度持续未变化，请检查节点同步状态'

@@ -1,0 +1,46 @@
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'ckb_faucet_stats_enabled'
+        values: '1x12'
+      - series: 'ckb_faucet_oldest_request_seconds{asset="ckb",state="queued"}'
+        values: '301x3 0x8'
+      - series: 'ckb_faucet_plain_ckb_balance{wallet="cwbtc"}'
+        values: '999x7 3000x4'
+      - series: 'ckb_faucet_cwbtc_balance{wallet="cwbtc"}'
+        values: '2000x12'
+      - series: 'ckb_faucet_probe_success{target="public",route="history"}'
+        values: '0x7 1x4'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FaucetQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, asset: ckb, state: queued}
+            exp_annotations:
+              summary: 'Faucet ckb 排队达到 100 笔或最早申请已等待超过 5 分钟'
+      - eval_time: 2m
+        alertname: FaucetEndpointFailed
+        exp_alerts:
+          - exp_labels: {severity: critical, target: public, route: history}
+            exp_annotations:
+              summary: 'Faucet public history 探测失败'
+      - eval_time: 3m
+        alertname: FaucetCwbtcCapacityLow
+        exp_alerts:
+          - exp_labels: {severity: warning, asset: CKB, wallet: cwbtc}
+            exp_annotations:
+              summary: 'cwbtc 钱包剩余 999 CKB，低于 1000 CKB，请补充 CKB'
+      - eval_time: 3m
+        alertname: FaucetCwbtcTokenLow
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: FaucetCwbtcCapacityLow
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: FaucetEndpointFailed
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: FaucetQueueBacklog
+        exp_alerts: []
