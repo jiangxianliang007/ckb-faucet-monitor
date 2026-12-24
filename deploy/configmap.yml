@@ -11,5 +11,5 @@ data:
   FAUCET_PUDGE_RPC: "http://explorer-testnet-ckb.explorer-testnet:8114"
   FAUCET_PUDGE_INDEXER: "http://explorer-testnet-ckb.explorer-testnet:8114"
   # Both wallets accept testnet single-sig addresses in full Bech32m or short Bech32 format.
-  CKB_ADDRESS: "REPLACE_CKB_ADDRESS"
-  CWBTC_ADDRESS: "REPLACE_CWBTC_ADDRESS"
+  CKB_ADDRESS: "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqfn8qt4ct8y5lpe3wd4qxmqrp0x5gtu2ks0nme0m"
+  CWBTC_ADDRESS: "ckt1qzda0cr08m85hc8jlnfp3zer7xulejywt49kt2rr0vthywaa50xwsqdcvyj3snrzugctqq2s9vk0qh8c3k75h9sqs9kfd"

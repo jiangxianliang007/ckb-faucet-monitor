@@ -17,14 +17,11 @@
 ```bash
 git clone https://github.com/jiangxianliang007/ckb-faucet-monitor.git
 cd ckb-faucet-monitor
-cp deploy/configmap.yml deploy/configmap.local.yml
-# 填写 CKB_ADDRESS、CWBTC_ADDRESS，核对内部 Service、PUBLIC_URL 和节点地址
-vi deploy/configmap.local.yml
 kubectl config current-context
 bash deploy/install.sh
 ```
 
-PUBLIC_URL 留空可关闭公网探测。脚本仅创建或更新监控自己的 ConfigMap、Deployment 和 Service。修改本地配置后重新执行 `bash deploy/install.sh`。脚本根据配置文件摘要触发监控滚动更新。手动 apply 配置时需自行重启监控。
+`deploy/configmap.yml` 已包含两个测试网发币钱包的公开地址。如有 `deploy/configmap.local.yml`，脚本会优先使用该文件的全部配置。将 `PUBLIC_URL` 留空可关闭公网探测。脚本仅创建或更新监控自己的 ConfigMap、Deployment 和 Service。修改本地配置后重新执行 `bash deploy/install.sh`。脚本根据配置文件摘要触发监控滚动更新。手动 apply 配置时需自行重启监控。
 
 ```bash
 kubectl -n ckb-faucet port-forward svc/ckb-faucet-monitor 9108:9108
