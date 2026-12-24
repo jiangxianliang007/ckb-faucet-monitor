@@ -1,6 +1,6 @@
 # CKB Faucet Monitor
 
-独立的 Prometheus exporter，通过 HTTP 获取 [Faucet](https://github.com/RetricSu/ckb-faucet) 状态，通过 CKB JSON-RPC 和 Indexer 查询双钱包链上余额。监控不读取 SQLite、PVC、私钥或 Faucet 日志。升级监控不重启 Faucet。
+独立的 Prometheus exporter，通过 HTTP 获取 [Faucet](https://github.com/RetricSu/ckb-faucet) 状态，通过 CKB JSON-RPC 和 Indexer 查询双钱包链上余额。升级监控不重启 Faucet。
 
 | 数据来源 | 指标 | 周期 |
 | --- | --- | --- |
@@ -9,8 +9,6 @@
 | CKB RPC 与 Indexer | 创世块检查、节点和索引高度差 | 30 秒 |
 | Indexer get_cells | 两个钱包的 CKB 总量、普通 CKB 和 cWBTC | 60 秒 |
 | 可选内网 GET /api/stats | 各资产队列、最早请求年龄 | 15 秒 |
-
-已通过 [上游 v0.1.7](https://github.com/RetricSu/ckb-faucet/blob/v0.1.7/faucet/MONITORING.md) 模拟环境联调。安装前请先按下文配置队列 API。监控模板默认查询内网统计接口，Faucet 默认关闭该接口。暂不采集队列时将监控的 `STATS_URL` 设为 `""`。采集失败或快照过期时，监控会标记采集失败并停止输出对应数据，避免把未知状态显示为零。
 
 ## K8s 安装
 
@@ -26,7 +24,7 @@ kubectl config current-context
 bash deploy/install.sh
 ```
 
-填写 Faucet 启动时显示的两个公开 ckt 短地址，要求是 Pudge 标准单签短地址。PUBLIC_URL 留空可关闭公网探测。脚本仅创建或更新监控自己的 ConfigMap、Deployment 和 Service。修改本地配置后重新执行 `bash deploy/install.sh`。脚本根据配置文件摘要触发监控滚动更新。手动 apply 配置时需自行重启监控。
+PUBLIC_URL 留空可关闭公网探测。脚本仅创建或更新监控自己的 ConfigMap、Deployment 和 Service。修改本地配置后重新执行 `bash deploy/install.sh`。脚本根据配置文件摘要触发监控滚动更新。手动 apply 配置时需自行重启监控。
 
 ```bash
 kubectl -n ckb-faucet port-forward svc/ckb-faucet-monitor 9108:9108
@@ -35,15 +33,6 @@ curl -fsS http://127.0.0.1:9108/metrics
 ```
 
 9108 端口只供内网抓取，/healthz 仅表示监控进程可响应。通过 collector_success 和 probe_success 判断采集及各接口状态。
-
-## 可选的队列 API
-
-上游 v0.1.7 在原有 HTTP 端口提供 `GET /api/stats`，不需要新增 9090 端口。
-
-1. 接口无认证。如果 ALB 转发全部路径，先在公网入口限制访问 `/api/stats`，包括能绕过 Cloudflare 直连的 ALB。
-2. 在 **Faucet** 的 ConfigMap 中设置 `FAUCET_STATS_ENABLED: "true"`，更新后重启 Faucet。单副本重启可能短暂中断服务。
-3. 在 **监控** 的 configmap.local.yml 中核对 `STATS_URL`。默认指向 `http://ckb-faucet.ckb-faucet.svc:3000/api/stats`。旧配置升级时请检查此项是否为空。
-4. 等待快照刷新后，在监控的 /metrics 确认 `ckb_faucet_stats_enabled` 为 1，`ckb_faucet_collector_success{collector="queue"}` 和 `ckb_faucet_collector_success{collector="stats"}` 均为 1。
 
 ## 指标
 
@@ -90,7 +79,3 @@ curl -fsS http://127.0.0.1:9108/metrics
 任选一种服务发现方式。使用已有 Service 注解发现，或合并 [静态目标](deploy/prometheus.yml) 至 Prometheus scrape_configs。Prometheus Operator 可按集群 selector 补齐 [ServiceMonitor](deploy/servicemonitor.yml) 的标签，确认可以发现 ckb-faucet 命名空间。
 
 [告警规则](deploy/alerts.yml) 通过 rule_files 加载，或将 groups 放入 PrometheusRule.spec。安装脚本不修改 Prometheus。默认示例阈值为排队 100 笔或 5 分钟、组批及广播中的申请年龄 15 分钟、Indexer 落后超过 20 块。另有节点高度 5 分钟无变化告警。余额阈值请按发放量调整。需要强制开启统计接口的环境，可额外对 `ckb_faucet_stats_enabled == 0` 告警。
-
-## 构建
-
-执行 `python3 -m unittest -v` 运行测试。主分支监控代码、测试、Dockerfile 或镜像流程变更时，GitHub Actions 运行测试并推送 ghcr.io/jiangxianliang007/ckb-faucet-monitor 的 latest 和 sha-短提交号。部署时固定使用已验证的镜像版本。上游联调在隔离的 local-mock 模式下禁用发送器并提交模拟申请。告警规则可在 deploy 目录执行 `promtool test rules alerts.test.yml` 验证。仅加载 alerts.yml 作为告警规则。
