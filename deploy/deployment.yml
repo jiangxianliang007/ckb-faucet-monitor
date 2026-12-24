@@ -10,8 +10,6 @@ spec:
   template:
     metadata:
       labels: {app: ckb-faucet-monitor}
-      annotations:
-        monitor.ckb.dev/config-hash: "CONFIG_HASH"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

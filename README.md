@@ -18,10 +18,21 @@
 git clone https://github.com/jiangxianliang007/ckb-faucet-monitor.git
 cd ckb-faucet-monitor
 kubectl config current-context
-bash deploy/install.sh
+kubectl apply -f deploy/configmap.yml -f deploy/deployment.yml -f deploy/service.yml
+kubectl -n ckb-faucet rollout status deployment/ckb-faucet-monitor --timeout=300s
 ```
 
-`deploy/configmap.yml` 已包含两个测试网发币钱包的公开地址。如有 `deploy/configmap.local.yml`，脚本会优先使用该文件的全部配置。将 `PUBLIC_URL` 留空可关闭公网探测。脚本仅创建或更新监控自己的 ConfigMap、Deployment 和 Service。修改本地配置后重新执行 `bash deploy/install.sh`。脚本根据配置文件摘要触发监控滚动更新。手动 apply 配置时需自行重启监控。
+`deploy/configmap.yml` 已包含两个测试网发币钱包的公开地址。将 `PUBLIC_URL` 留空可关闭公网探测。如使用本地配置，请将命令中的 `deploy/configmap.yml` 替换为 `deploy/configmap.local.yml`。
+
+仅修改 ConfigMap 时，执行以下命令让监控 Pod 加载新配置。
+
+```bash
+kubectl apply -f deploy/configmap.yml
+kubectl -n ckb-faucet rollout restart deployment/ckb-faucet-monitor
+kubectl -n ckb-faucet rollout status deployment/ckb-faucet-monitor --timeout=300s
+```
+
+查看监控指标
 
 ```bash
 kubectl -n ckb-faucet port-forward svc/ckb-faucet-monitor 9108:9108
@@ -75,4 +86,4 @@ curl -fsS http://127.0.0.1:9108/metrics
 
 任选一种服务发现方式。使用已有 Service 注解发现，或合并 [静态目标](deploy/prometheus.yml) 至 Prometheus scrape_configs。Prometheus Operator 可按集群 selector 补齐 [ServiceMonitor](deploy/servicemonitor.yml) 的标签，确认可以发现 ckb-faucet 命名空间。
 
-[告警规则](deploy/alerts.yml) 通过 rule_files 加载，或将 groups 放入 PrometheusRule.spec。安装脚本不修改 Prometheus。默认示例阈值为排队 100 笔或 5 分钟、组批及广播中的申请年龄 15 分钟、Indexer 落后超过 20 块。另有节点高度 5 分钟无变化告警。余额阈值请按发放量调整。需要强制开启统计接口的环境，可额外对 `ckb_faucet_stats_enabled == 0` 告警。
+[告警规则](deploy/alerts.yml) 通过 rule_files 加载，或将 groups 放入 PrometheusRule.spec。默认示例阈值为排队 100 笔或 5 分钟、组批及广播中的申请年龄 15 分钟、Indexer 落后超过 20 块。另有节点高度 5 分钟无变化告警。余额阈值请按发放量调整。需要强制开启统计接口的环境，可额外对 `ckb_faucet_stats_enabled == 0` 告警。
