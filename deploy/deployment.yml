@@ -10,6 +10,8 @@ spec:
   template:
     metadata:
       labels: {app: ckb-faucet-monitor}
+      annotations:
+        monitor.ckb.dev/config-hash: "CONFIG_HASH"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -24,7 +26,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: monitor
-          image: ghcr.io/jiangxianliang007/ckb-faucet-monitor:sha-3df07cd
+          image: ghcr.io/jiangxianliang007/ckb-faucet-monitor:sha-3415efd
           ports:
             - {name: faucet-metrics, containerPort: 9108}
           envFrom:
