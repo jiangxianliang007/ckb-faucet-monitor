@@ -1,4 +1,5 @@
 """Read-only CKB Pudge faucet Prometheus exporter. Python standard library only."""
+from functools import partial
 import json
 import logging
 import os
@@ -77,13 +78,33 @@ def node():
     if rpc(RPC, "get_block_hash", ["0x0"]) != GENESIS:
         raise ValueError("wrong network")
     tip = int(rpc(RPC, "get_tip_block_number", []), 16)
-    indexed = int(rpc(INDEXER, "get_indexer_tip", [])["block_number"], 16)
-    return {"indexer_lag_blocks": max(0, tip - indexed)}
+    return {"rpc_tip_height": tip}
+
+
+def indexer():
+    tip = int(rpc(INDEXER, "get_indexer_tip", [])["block_number"], 16)
+    return {"indexer_tip_height": tip}
+
+
+def chain():
+    heights = {}
+
+    def sample(key, fn):
+        value = fn()
+        heights[key] = next(iter(value.values()))
+        return value
+
+    collect("rpc", partial(sample, "rpc", node), "")
+    collect("indexer", partial(sample, "indexer", indexer), "")
+    if len(heights) != 2:
+        raise ValueError("height unavailable")
+    return {"indexer_lag_blocks": max(0, heights["rpc"] - heights["indexer"])}
 
 
 def balance(script):
     search = dict(script=script, script_type="lock", script_search_mode="exact", with_data=True)
     cursor = None
+    seen = set()
     capacity = plain = tokens = 0
     deadline = time.monotonic() + 45
     for _ in range(1000):
@@ -110,9 +131,10 @@ def balance(script):
                 if len(raw) != 34 or not raw.startswith("0x"):
                     raise ValueError("bad cWBTC cell")
                 tokens += int.from_bytes(bytes.fromhex(raw[2:]), "little")
-        if not page["last_cursor"] or page["last_cursor"] == cursor:
+        if not page["last_cursor"] or page["last_cursor"] in seen:
             raise ValueError("stalled pagination")
         cursor = page["last_cursor"]
+        seen.add(cursor)
     raise ValueError("page limit")
 
 
@@ -155,7 +177,7 @@ def stats():
         if status != 200 or data["version"] != 1 or "queue" not in data:
             raise ValueError("invalid stats endpoint")
         snapshot = data
-        return {}
+        return {"stats_http_status": status}
     finally:
         # Never turn a failed HTTP fetch into an empty queue.
         now = int(time.time())
@@ -166,13 +188,23 @@ PROBES = {
     "home": ("/", 200, None),
     "health": ("/healthz", 200, None),
     "config": ("/api/config", 200, None),
-    "lookup": ("/api/claims/-1", 404, None),
+    "history": ("/api/claims/history?limit=1", 200, None),
     "submit": ("/api/claims", 400, dict(asset="invalid", address="", amount=0, request_id="")),
 }
 
 
-def probe(name, base, local=False):
-    path, expected, body = PROBES[name]
+def claim_valid(item):
+    return (type(item.get("id")) is int and item["id"] > 0
+            and item.get("asset") in ASSETS
+            and item.get("status") in (*STATES, "confirmed", "failed"))
+
+
+def probe(name, base, local=False, latest=None):
+    if name == "lookup":
+        path, expected, body = (f"/api/claims/{latest[0]}" if latest else "/api/claims/-1",
+                                200 if latest else 404, None)
+    else:
+        path, expected, body = PROBES[name]
     start = time.monotonic()
     status, ok = 0, False
     try:
@@ -187,11 +219,20 @@ def probe(name, base, local=False):
                           and set(ASSETS).issubset(obj["assets"]))
                 elif name == "health":
                     ok = obj["status"] == "ok"
+                elif name == "history":
+                    rows = obj["items"]
+                    ok = (isinstance(rows, list) and len(rows) <= 1 and "next_before" in obj
+                          and (not rows or claim_valid(rows[0])))
+                    if ok and rows and latest is not None:
+                        latest.append(rows[0]["id"])
                 elif name == "lookup":
-                    ok = obj["error"] == "not_found"
+                    ok = ((claim_valid(obj) and obj["id"] == latest[0]) if latest
+                          else obj["error"] == "not_found")
                 else:
+                    detail = obj.get("detail", "")
                     ok = (obj["error"] == "invalid_request" and
-                          (local or "forwarded-for" not in obj.get("detail", "").lower()))
+                          (detail == "invalid asset: invalid" or
+                           (local and detail == "missing or invalid X-Forwarded-For")))
     except Exception as exc:
         logging.warning("probe %s: %s", name, type(exc).__name__)
     return {"probe_success": int(ok), "probe_http_status": status,
@@ -242,9 +283,17 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
+def history_and_lookup(target, base):
+    # IDs never enter logs, cache labels, or metrics. Avoid routine 404s on active faucets.
+    latest = []
+    for route in ("history", "lookup"):
+        labels = f'{{target="{target}",route="{route}"}}'
+        collect(target + "_" + route, partial(probe, route, base, latest=latest), labels)
+    return {}
+
+
 def main():
-    from functools import partial
-    jobs = [("node", node)]
+    jobs = [("node", chain)]
     cache["settings"] = [f"{PREFIX}stats_enabled {int(bool(STATS))}"]
     if STATS:
         jobs.append(("stats", stats, "", 15))
@@ -255,9 +304,12 @@ def main():
                      f'{{wallet="{asset}"}}', 60))
     for target, base in [("local", BASE), ("public", os.getenv("PUBLIC_URL", "").rstrip("/"))]:
         if base:
+            jobs.append((target + "_claims", partial(history_and_lookup, target, base)))
             for name in PROBES:
+                if name == "history":
+                    continue
                 jobs.append((target + "_" + name, partial(probe, name, base, target == "local"),
-                             f'{{target="{target}",route="{name}"}}'))
+                             f'{{target="{target}",route="{name}"}}', 60 if name == "submit" else 30))
     for job in jobs:
         threading.Thread(target=loop, args=job, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 9108), Handler).serve_forever()

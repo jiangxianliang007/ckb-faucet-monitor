@@ -1,21 +1,32 @@
-name: Verify optional Faucet stats API
+name: Verify upstream Faucet API
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/stats-contract.yml']
+    paths: ['.github/workflows/stats-contract.yml', 'verify_upstream.py', 'monitor.py']
 permissions:
   contents: read
 jobs:
   contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
-      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: jiangxianliang007/ckb-faucet
-          ref: 41be41f06f5928484b733386a8122b1daeeb7866
           persist-credentials: false
-      - run: cargo test --locked --manifest-path faucet/Cargo.toml --bin faucet monitor_api
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: RetricSu/ckb-faucet
+          ref: c7a07cf30536307b422330ed82aa2eaeeef8070e # v0.1.7
+          path: upstream
+          persist-credentials: false
+      - name: Check the exporter against an isolated upstream server
+        run: |
+          cargo build --target-dir upstream/faucet/target --locked --features local-mock --manifest-path upstream/faucet/Cargo.toml --bin faucet
+          FAUCET_STATS_ENABLED=true upstream/faucet/target/debug/faucet --addr 127.0.0.1:17300 --no-sender --db "$RUNNER_TEMP/test.db" &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 6 --retry-connrefused -fsS http://127.0.0.1:17300/healthz
+          python3 verify_upstream.py

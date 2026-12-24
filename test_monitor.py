@@ -21,7 +21,7 @@ class TestMonitor(unittest.TestCase):
         claims["ckb"]["queued"] = dict(count=2, oldest_at=now - 90)
         data = dict(version=1, queue=dict(updated_at=now, claims=claims))
         request.return_value = 200, json.dumps(data)
-        self.assertEqual(m.stats(), {})
+        self.assertEqual(m.stats(), {"stats_http_status": 200})
         request.assert_called_once_with(m.STATS)
         self.assertIn('ckb_faucet_requests{asset="ckb",state="queued"} 2', m.cache["queue"])
         data["queue"]["updated_at"] -= 100
@@ -55,13 +55,14 @@ class TestMonitor(unittest.TestCase):
             request.return_value = code, {
                 "home": b"<html>", "health": b'{"status":"ok"}',
                 "config": b'{"mode":"pudge-real","network":"ckb_testnet","assets":["ckb","cwbtc"]}',
-                "lookup": b'{"error":"not_found"}', "submit": b'{"error":"invalid_request"}'
+                "history": json.dumps(dict(items=[], next_before=None)),
+                "submit": json.dumps(dict(error="invalid_request", detail="invalid asset: invalid"))
             }[name]
             self.assertEqual(m.probe(name, "http://localhost")["probe_success"], 1)
             request.return_value = 503, b""
             self.assertEqual(m.probe(name, "http://localhost")["probe_success"], 0)
         self.assertNotIn(m.PROBES["submit"][2]["asset"], m.ASSETS)
-        request.return_value = 400, json.dumps(dict(error="invalid_request", detail="missing X-Forwarded-For"))
+        request.return_value = 400, json.dumps(dict(error="invalid_request", detail="missing or invalid X-Forwarded-For"))
         self.assertEqual(m.probe("submit", "", True)["probe_success"], 1)
         self.assertEqual(m.probe("submit", "")["probe_success"], 0)
 
@@ -71,3 +72,52 @@ class TestMonitor(unittest.TestCase):
         for key in ("queue", "stats"):
             self.assertIn('collector_success{collector="' + key + '"} 0', m.cache[key][0])
             self.assertEqual(len(m.cache[key]), 2)
+
+    @patch("monitor.request")
+    def test_history_drives_lookup(self, request):
+        claim = dict(id=78594, asset="ckb", status="queued", address="not-for-metrics")
+        request.side_effect = [
+            (200, json.dumps(dict(items=[claim], next_before=78594))),
+            (200, json.dumps(dict(claim, status="confirmed"))),
+        ]
+        m.history_and_lookup("public", "https://example.org")
+        self.assertEqual(request.call_args.args[0], "https://example.org/api/claims/78594")
+        for key in ["public_history", "public_lookup"]:
+            result = "\n".join(m.cache[key])
+            self.assertRegex(result, r'probe_success\{.*\} 1')
+            self.assertNotIn("78594", result)
+            self.assertNotIn("not-for-metrics", result)
+
+    @patch("monitor.request")
+    def test_empty_and_invalid_history(self, request):
+        request.side_effect = [(200, b'{"items":[],"next_before":null}'),
+                               (404, b'{"error":"not_found"}')]
+        m.history_and_lookup("local", "http://example")
+        self.assertEqual(request.call_args.args[0], "http://example/api/claims/-1")
+        self.assertIn('ckb_faucet_probe_success{target="local",route="lookup"} 1',
+                      m.cache["local_lookup"])
+        request.side_effect = None
+        request.return_value = 200, b'{"items":[{"id":"../x"}],"next_before":null}'
+        self.assertEqual(m.probe("history", "")["probe_success"], 0)
+        request.return_value = 200, b'{"id":2,"asset":"ckb","status":"confirmed"}'
+        self.assertEqual(m.probe("lookup", "", latest=[1])["probe_success"], 0)
+
+    @patch("monitor.rpc")
+    def test_tip_and_network(self, rpc):
+        rpc.side_effect = [m.GENESIS, "0x80", {"block_number": "0x7a"}]
+        self.assertEqual(m.chain()["indexer_lag_blocks"], 6)
+        self.assertIn("ckb_faucet_rpc_tip_height 128", m.cache["rpc"])
+        self.assertIn("ckb_faucet_indexer_tip_height 122", m.cache["indexer"])
+        rpc.side_effect = ["wrong-chain", {"block_number": "0x7a"}]
+        with self.assertRaises(ValueError):
+            m.chain()
+        self.assertIn('ckb_faucet_collector_success{collector="rpc"} 0', m.cache["rpc"])
+        self.assertIn('ckb_faucet_collector_success{collector="indexer"} 1', m.cache["indexer"])
+
+    def test_stats_null_and_clock_skew(self):
+        with self.assertRaises(ValueError):
+            m.fresh({"updated_at": 120}, 60, 100)
+        with patch("monitor.request", return_value=(200, '{"version":1,"queue":null}')):
+            m.stats()
+            self.assertIn('ckb_faucet_collector_success{collector="queue"} 0', m.cache["queue"])
+            self.assertEqual(len(m.cache["queue"]), 2)
