@@ -12,7 +12,7 @@
 
 ## K8s 安装
 
-在已存在的 ckb-faucet 命名空间部署一个 linux/amd64 Pod。使用原有 ghcr-registry 拉取凭据，确保可读取包。若未配置该凭据且 GHCR 包公开，可删除 imagePullSecrets。
+在已存在的 ckb-faucet 命名空间部署一个 linux/amd64 Pod。默认按公开镜像部署。若 GHCR 包为私有，请在同一命名空间创建镜像拉取凭据，并在 Deployment 的 Pod 模板中配置 `imagePullSecrets`。
 
 ```bash
 git clone https://github.com/jiangxianliang007/ckb-faucet-monitor.git
