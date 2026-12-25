@@ -15,8 +15,6 @@ spec:
       enableServiceLinks: false
       nodeSelector:
         kubernetes.io/arch: amd64
-      imagePullSecrets:
-        - name: ghcr-registry
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
