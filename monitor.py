@@ -213,7 +213,7 @@ def claim_valid(item):
             and item.get("status") in (*STATES, "confirmed", "failed"))
 
 
-def probe(name, base, local=False, latest=None):
+def probe(name, base, *, latest=None):
     if name == "lookup":
         path, expected, body = (f"/api/claims/{latest[0]}" if latest else "/api/claims/-1",
                                 200 if latest else 404, None)
@@ -245,8 +245,7 @@ def probe(name, base, local=False, latest=None):
                 else:
                     detail = obj.get("detail", "")
                     ok = (obj["error"] == "invalid_request" and
-                          (detail == "invalid asset: invalid" or
-                           (local and detail == "missing or invalid X-Forwarded-For")))
+                          detail == "invalid asset: invalid")
     except Exception as exc:
         logging.warning("probe %s: %s", name, type(exc).__name__)
     return {"probe_success": int(ok), "probe_http_status": status,
@@ -306,9 +305,8 @@ def history_and_lookup(target, base):
     return {}
 
 
-def main():
+def build_jobs():
     jobs = [("node", chain)]
-    cache["settings"] = [f"{PREFIX}stats_enabled {int(bool(STATS))}"]
     if STATS:
         jobs.append(("stats", stats, "", 15))
     for asset in ASSETS:
@@ -316,15 +314,23 @@ def main():
         address = os.getenv(asset.upper() + "_ADDRESS", "")
         jobs.append(("wallet_" + asset, lambda addr=address: balance(lock(addr)),
                      f'{{wallet="{asset}"}}', 60))
-    for target, base in [("local", BASE), ("public", os.getenv("PUBLIC_URL", "").rstrip("/"))]:
-        if base:
-            jobs.append((target + "_claims", partial(history_and_lookup, target, base)))
-            for name in PROBES:
-                if name == "history":
-                    continue
-                jobs.append((target + "_" + name, partial(probe, name, base, target == "local"),
-                             f'{{target="{target}",route="{name}"}}', 60 if name == "submit" else 30))
-    for job in jobs:
+    if BASE:
+        jobs.append(("local_health", partial(probe, "health", BASE),
+                     '{target="local",route="health"}', 30))
+    public = os.getenv("PUBLIC_URL", "").rstrip("/")
+    if public:
+        jobs.append(("public_claims", partial(history_and_lookup, "public", public)))
+        for name in PROBES:
+            if name == "history":
+                continue
+            jobs.append(("public_" + name, partial(probe, name, public),
+                         f'{{target="public",route="{name}"}}', 60 if name == "submit" else 30))
+    return jobs
+
+
+def main():
+    cache["settings"] = [f"{PREFIX}stats_enabled {int(bool(STATS))}"]
+    for job in build_jobs():
         threading.Thread(target=loop, args=job, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 9108), Handler).serve_forever()
 

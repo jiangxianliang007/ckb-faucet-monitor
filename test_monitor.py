@@ -7,6 +7,34 @@ import monitor as m
 
 
 class TestMonitor(unittest.TestCase):
+    @patch.object(m, "BASE", "http://internal")
+    @patch.object(m, "STATS", "http://internal/api/stats")
+    @patch.dict(m.os.environ, PUBLIC_URL="https://public/")
+    @patch("monitor.request")
+    def test_probe_scope(self, request):
+        jobs = {job[0]: job[1:] for job in m.build_jobs()}
+        self.assertEqual({k for k in jobs if k.startswith("local_")}, {"local_health"})
+        self.assertEqual(jobs["local_health"][1:], ('{target="local",route="health"}', 30))
+        self.assertEqual(jobs["stats"], (m.stats, "", 15))
+        self.assertEqual(jobs["public_submit"][-1], 60)
+        request.return_value = 200, json.dumps(dict(status="ok", items=[], next_before=None,
+                                                   mode="pudge-real", network="ckb_testnet", assets=m.ASSETS))
+        for key, job in jobs.items():
+            if key.startswith(("local_", "public_")):
+                job[0]()
+        self.assertCountEqual([c.args[0] for c in request.call_args_list], [
+            "http://internal/healthz", "https://public/", "https://public/healthz",
+            "https://public/api/config", "https://public/api/claims",
+            "https://public/api/claims/history?limit=1", "https://public/api/claims/-1",
+        ])
+
+    @patch.dict(m.os.environ, PUBLIC_URL="")
+    @patch.object(m, "STATS", "")
+    @patch.object(m, "BASE", "http://internal")
+    def test_optional_checks_disabled(self):
+        self.assertEqual({job[0] for job in m.build_jobs()},
+                         {"node", "wallet_ckb", "wallet_cwbtc", "local_health"})
+
     def test_address(self):
         # Generated test vector for a zero payload.
         addr = "ckt1qyqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqu0ensu"
@@ -94,7 +122,6 @@ class TestMonitor(unittest.TestCase):
             self.assertEqual(m.probe(name, "http://localhost")["probe_success"], 0)
         self.assertNotIn(m.PROBES["submit"][2]["asset"], m.ASSETS)
         request.return_value = 400, json.dumps(dict(error="invalid_request", detail="missing or invalid X-Forwarded-For"))
-        self.assertEqual(m.probe("submit", "", True)["probe_success"], 1)
         self.assertEqual(m.probe("submit", "")["probe_success"], 0)
 
     @patch("monitor.request", side_effect=TimeoutError)
@@ -123,10 +150,10 @@ class TestMonitor(unittest.TestCase):
     def test_empty_and_invalid_history(self, request):
         request.side_effect = [(200, b'{"items":[],"next_before":null}'),
                                (404, b'{"error":"not_found"}')]
-        m.history_and_lookup("local", "http://example")
+        m.history_and_lookup("public", "http://example")
         self.assertEqual(request.call_args.args[0], "http://example/api/claims/-1")
-        self.assertIn('ckb_faucet_probe_success{target="local",route="lookup"} 1',
-                      m.cache["local_lookup"])
+        self.assertIn('ckb_faucet_probe_success{target="public",route="lookup"} 1',
+                      m.cache["public_lookup"])
         request.side_effect = None
         request.return_value = 200, b'{"items":[{"id":"../x"}],"next_before":null}'
         self.assertEqual(m.probe("history", "")["probe_success"], 0)

@@ -180,7 +180,7 @@
     },
     {
       "type": "stat",
-      "title": "Internal API",
+      "title": "Internal health",
       "id": 3,
       "gridPos": {
         "x": 4,
@@ -188,7 +188,7 @@
         "w": 4,
         "h": 4
       },
-      "description": "Share of six expected checks passing now. Missing probes do not count as passes.",
+      "description": "Internal Faucet Service /healthz check only.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -199,8 +199,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(ckb_faucet_probe_success{job=\"$job\",instance=\"$instance\",target=\"local\"}) / 6",
-          "legendFormat": "Internal API",
+          "expr": "ckb_faucet_probe_success{job=\"$job\",instance=\"$instance\",target=\"local\",route=\"health\"}",
+          "legendFormat": "Internal health",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -210,7 +210,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "unit": "none",
           "decimals": 0,
           "noValue": "N/A",
           "color": {
@@ -229,7 +229,23 @@
               }
             ]
           },
-          "mappings": []
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -1622,99 +1638,12 @@
     },
     {
       "type": "stat",
-      "title": "Internal · Probe results",
-      "id": 25,
-      "gridPos": {
-        "x": 0,
-        "y": 40,
-        "w": 12,
-        "h": 5
-      },
-      "description": "Submit sends invalid input and expects HTTP 400. A successful probe does not confirm payout.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "ckb_faucet_probe_success{job=\"$job\",instance=\"$instance\",target=\"local\"}",
-          "legendFormat": "{{route}}",
-          "instant": true,
-          "range": false,
-          "refId": "A",
-          "editorMode": "code",
-          "format": "time_series"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "noValue": "N/A",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "red"
-              },
-              {
-                "value": 1,
-                "color": "green"
-              }
-            ]
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "FAIL",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "PASS",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": ""
-        },
-        "orientation": "auto",
-        "textMode": "value_and_name",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "wideLayout": false
-      }
-    },
-    {
-      "type": "stat",
       "title": "Public · Probe results",
       "id": 26,
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 40,
-        "w": 12,
+        "w": 24,
         "h": 5
       },
       "description": "Submit sends invalid input and expects HTTP 400. A successful probe does not confirm payout.",
@@ -1796,84 +1725,12 @@
     },
     {
       "type": "timeseries",
-      "title": "Internal · Response time",
-      "id": 27,
-      "gridPos": {
-        "x": 0,
-        "y": 45,
-        "w": 12,
-        "h": 8
-      },
-      "description": "Elapsed time per probe.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "ckb_faucet_probe_duration_seconds{job=\"$job\",instance=\"$instance\",target=\"local\"} * 1000",
-          "legendFormat": "{{route}}",
-          "instant": false,
-          "range": true,
-          "refId": "A",
-          "editorMode": "code",
-          "format": "time_series"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ms",
-          "decimals": 1,
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "linear",
-            "lineWidth": 2,
-            "fillOpacity": 8,
-            "showPoints": "never",
-            "spanNulls": false,
-            "axisCenteredZero": false,
-            "scaleDistribution": {
-              "type": "linear"
-            },
-            "stacking": {
-              "mode": "none",
-              "group": "A"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        },
-        "legend": {
-          "showLegend": true,
-          "displayMode": "table",
-          "placement": "bottom",
-          "calcs": [
-            "lastNotNull",
-            "max"
-          ]
-        }
-      }
-    },
-    {
-      "type": "timeseries",
       "title": "Public · Response time",
       "id": 28,
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 45,
-        "w": 12,
+        "w": 24,
         "h": 8
       },
       "description": "Elapsed time per probe.",
@@ -1940,79 +1797,12 @@
     },
     {
       "type": "stat",
-      "title": "Internal · HTTP status",
-      "id": 29,
-      "gridPos": {
-        "x": 0,
-        "y": 53,
-        "w": 12,
-        "h": 5
-      },
-      "description": "Submit expects 400. Lookup can return 404 when history is empty. Zero means no HTTP response.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "ckb_faucet_probe_http_status{job=\"$job\",instance=\"$instance\",target=\"local\"}",
-          "legendFormat": "{{route}}",
-          "instant": true,
-          "range": false,
-          "refId": "A",
-          "editorMode": "code",
-          "format": "time_series"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "noValue": "N/A",
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "value": null,
-                "color": "blue"
-              }
-            ]
-          },
-          "mappings": []
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "values": false,
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": ""
-        },
-        "orientation": "auto",
-        "textMode": "value_and_name",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "wideLayout": false
-      }
-    },
-    {
-      "type": "stat",
       "title": "Public · HTTP status",
       "id": 30,
       "gridPos": {
-        "x": 12,
+        "x": 0,
         "y": 53,
-        "w": 12,
+        "w": 24,
         "h": 5
       },
       "description": "Submit expects 400. Lookup can return 404 when history is empty. Zero means no HTTP response.",

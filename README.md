@@ -4,8 +4,9 @@
 
 | 数据来源 | 指标 | 周期 |
 | --- | --- | --- |
-| Faucet Service 和公网域名 | 首页、健康、配置、领取历史与详情 | 30 秒 |
-| Faucet Service 和公网域名 | 无效申请提交探测 | 60 秒 |
+| 内网 Faucet Service | 仅检查 `/healthz` | 30 秒 |
+| 公网域名 | 首页、健康、配置、领取历史与详情 | 30 秒 |
+| 公网域名 | 无效申请提交探测 | 60 秒 |
 | CKB RPC 与 Indexer | 创世块检查、节点和索引高度差 | 30 秒 |
 | Indexer get_cells | 两个钱包的 CKB 总量、普通 CKB 和 cWBTC | 60 秒 |
 | 可选内网 GET /api/stats | 各资产队列、最早请求年龄 | 15 秒 |
@@ -22,7 +23,7 @@ kubectl apply -f deploy/configmap.yml -f deploy/deployment.yml -f deploy/service
 kubectl -n ckb-faucet rollout status deployment/ckb-faucet-monitor --timeout=300s
 ```
 
-`deploy/configmap.yml` 已包含两个测试网发币钱包的公开地址。将 `PUBLIC_URL` 留空可关闭公网探测。如使用本地配置，请将命令中的 `deploy/configmap.yml` 替换为 `deploy/configmap.local.yml`。
+`deploy/configmap.yml` 已包含两个测试网发币钱包的公开地址。将 `PUBLIC_URL` 留空会关闭全部业务接口探测，内网仍保留健康检查和已配置的队列采集。如使用本地配置，请将命令中的 `deploy/configmap.yml` 替换为 `deploy/configmap.local.yml`。
 
 仅修改 ConfigMap 时，执行以下命令让监控 Pod 加载新配置。
 
@@ -80,7 +81,7 @@ curl -fsS http://127.0.0.1:9108/metrics
 | lookup | GET /api/claims/{id} | 查询最近一条记录，检查 ID、资产及状态。无可用记录时请求 -1，预期 404 not_found |
 | submit | POST /api/claims | 使用无效资产、空地址和零金额，预期 400 invalid_request |
 
-探测不实际领取，不验证真实到账。内网直连时允许可信代理校验返回缺少 X-Forwarded-For，公网出现相同错误则报失败。排查 4xx 时注意探测流量。公网探测会经过 WAF 和限流规则，需核对返回内容。
+探测不实际领取，不验证真实到账。公网提交探测只接受预期的无效资产错误。排查 4xx 时注意探测流量。公网探测会经过 WAF 和限流规则，需核对返回内容。
 
 ## Prometheus
 
@@ -93,6 +94,6 @@ curl -fsS http://127.0.0.1:9108/metrics
 1. 下载 [CKB Faucet Monitor JSON](grafana/ckb-faucet-monitor.json)，在 Grafana 的 **Dashboards → New → Import** 上传文件。
 2. 在看板顶部依次选择 Prometheus 数据源、Job 和 Instance。每次查看一个采集目标，避免把多个副本的钱包余额重复相加。
 
-默认显示最近 6 小时，每 30 秒刷新。首页展示内外网各 6 项探测的当前通过比例，钱包卡片按 [告警规则](deploy/alerts.yml) 的余额阈值着色。卡片反映当前值，告警还需满足持续时间条件。
+默认显示最近 6 小时，每 30 秒刷新。首页的 Internal health 展示内网 `/healthz` 状态，Public API 展示公网 6 项探测的当前通过比例，钱包卡片按 [告警规则](deploy/alerts.yml) 的余额阈值着色。卡片反映当前值，告警还需满足持续时间条件。
 
 队列关闭时 Queue API 显示 OFF。未配置公网探测或采集失败时，相关面板可能没有数据。提交探测预期返回 HTTP 400，是否通过请看 Probe results。
