@@ -3,63 +3,63 @@ groups:
     rules:
       - alert: FaucetMonitorMissing
         expr: absent(ckb_faucet_stats_enabled)
-        for: 3m
-        labels: {severity: critical}
+        for: 5m
+        labels: {severity: warning}
         annotations:
           summary: "Faucet monitor target is missing"
       - alert: FaucetCollectionFailed
         expr: |
           ckb_faucet_collector_success{collector!="node"} == 0
           or time() - ckb_faucet_collector_timestamp_seconds > 150
-        for: 2m
+        for: 5m
         labels: {severity: warning}
         annotations:
           summary: 'Faucet collector {{ $labels.collector }} failed or stopped updating'
       - alert: FaucetEndpointFailed
         expr: ckb_faucet_probe_success == 0
-        for: 2m
-        labels: {severity: critical}
+        for: 5m
+        labels: {severity: warning}
         annotations:
           summary: 'Faucet {{ $labels.target }} probe failed for {{ $labels.route }}'
       - alert: FaucetQueueBacklog
-        expr: ckb_faucet_requests{state="queued"} >= 100 or ckb_faucet_oldest_request_seconds{state="queued"} > 300
-        for: 1m
+        expr: ckb_faucet_requests{state="queued"} >= 100 or ckb_faucet_oldest_request_seconds{state="queued"} > 900
+        for: 5m
         labels: {severity: warning}
         annotations:
-          summary: 'Faucet {{ $labels.asset }} queue has at least 100 claims or the oldest claim has waited over 5 minutes'
+          summary: 'Faucet {{ $labels.asset }} queue has at least 100 claims or the oldest claim has waited over 15 minutes'
       - alert: FaucetSettlementStalled
         expr: ckb_faucet_oldest_request_seconds{state=~"batched|broadcast"} > 900
-        for: 2m
-        labels: {severity: critical}
+        for: 5m
+        labels: {severity: warning}
         annotations:
           summary: 'Faucet {{ $labels.asset }} claim is over 15 minutes old and still in state {{ $labels.state }}'
       - alert: FaucetCkbLow
         expr: ckb_faucet_plain_ckb_balance{wallet="ckb"} < 300001
-        for: 3m
+        for: 5m
         labels: {severity: warning, asset: "CKB"}
         annotations:
           summary: 'Top up the CKB wallet. Its balance of {{ $value }} CKB is below 300001 CKB'
       - alert: FaucetCwbtcCapacityLow
         expr: ckb_faucet_plain_ckb_balance{wallet="cwbtc"} < 1000
-        for: 3m
+        for: 5m
         labels: {severity: warning, asset: "CKB"}
         annotations:
           summary: 'Top up the cWBTC wallet. Its balance of {{ $value }} CKB is below 1000 CKB'
       - alert: FaucetCwbtcTokenLow
-        expr: ckb_faucet_cwbtc_balance{wallet="cwbtc"} < 1000
-        for: 3m
+        expr: ckb_faucet_cwbtc_balance{wallet="cwbtc"} < 10000
+        for: 5m
         labels: {severity: warning, asset: "cWBTC"}
         annotations:
-          summary: 'Top up the cWBTC wallet. Its balance of {{ $value }} cWBTC is below 1000 cWBTC'
+          summary: 'Top up the cWBTC wallet. Its balance of {{ $value }} cWBTC is below 10000 cWBTC'
       - alert: FaucetIndexerLagging
         expr: ckb_faucet_indexer_lag_blocks > 20
-        for: 3m
+        for: 5m
         labels: {severity: warning}
         annotations:
           summary: 'Faucet Indexer is {{ $value }} blocks behind the CKB node'
       - alert: FaucetChainStalled
-        expr: changes(ckb_faucet_rpc_tip_height[5m]) == 0 and count_over_time(ckb_faucet_rpc_tip_height[5m]) >= 5
-        for: 2m
+        expr: changes(ckb_faucet_rpc_tip_height[15m]) == 0 and count_over_time(ckb_faucet_rpc_tip_height[15m]) >= 5
+        for: 5m
         labels: {severity: warning}
         annotations:
-          summary: 'Faucet RPC block height has stopped advancing. Check node synchronization'
+          summary: 'Faucet RPC block height has not changed in the last 15 minutes. Check node synchronization'

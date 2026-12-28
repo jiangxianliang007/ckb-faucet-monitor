@@ -4,43 +4,78 @@ tests:
   - interval: 30s
     input_series:
       - series: 'ckb_faucet_stats_enabled'
-        values: '1x12'
+        values: '1x22'
       - series: 'ckb_faucet_oldest_request_seconds{asset="ckb",state="queued"}'
-        values: '301x3 0x8'
+        values: '900x10 901x10 0'
       - series: 'ckb_faucet_plain_ckb_balance{wallet="cwbtc"}'
-        values: '999x7 3000x4'
+        values: '999x10 3000x11'
       - series: 'ckb_faucet_cwbtc_balance{wallet="cwbtc"}'
-        values: '2000x12'
+        values: '10000x10 9999x10 10000'
       - series: 'ckb_faucet_probe_success{target="public",route="history"}'
-        values: '0x7 1x4'
+        values: '0x10 1x11'
     alert_rule_test:
-      - eval_time: 1m
-        alertname: FaucetQueueBacklog
-        exp_alerts:
-          - exp_labels: {severity: warning, asset: ckb, state: queued}
-            exp_annotations:
-              summary: 'Faucet ckb queue has at least 100 claims or the oldest claim has waited over 5 minutes'
-      - eval_time: 2m
+      - eval_time: 4m30s
+        alertname: FaucetEndpointFailed
+        exp_alerts: []
+      - eval_time: 5m
         alertname: FaucetEndpointFailed
         exp_alerts:
-          - exp_labels: {severity: critical, target: public, route: history}
+          - exp_labels: {severity: warning, target: public, route: history}
             exp_annotations:
               summary: 'Faucet public probe failed for history'
-      - eval_time: 3m
+      - eval_time: 5m30s
+        alertname: FaucetEndpointFailed
+        exp_alerts: []
+      - eval_time: 4m30s
+        alertname: FaucetCwbtcCapacityLow
+        exp_alerts: []
+      - eval_time: 5m
         alertname: FaucetCwbtcCapacityLow
         exp_alerts:
           - exp_labels: {severity: warning, asset: CKB, wallet: cwbtc}
             exp_annotations:
               summary: 'Top up the cWBTC wallet. Its balance of 999 CKB is below 1000 CKB'
-      - eval_time: 3m
-        alertname: FaucetCwbtcTokenLow
-        exp_alerts: []
-      - eval_time: 5m
+      - eval_time: 5m30s
         alertname: FaucetCwbtcCapacityLow
         exp_alerts: []
-      - eval_time: 5m
-        alertname: FaucetEndpointFailed
+      - eval_time: 10m
+        alertname: FaucetCwbtcTokenLow
         exp_alerts: []
-      - eval_time: 5m
+      - eval_time: 10m30s
+        alertname: FaucetCwbtcTokenLow
+        exp_alerts:
+          - exp_labels: {severity: warning, asset: cWBTC, wallet: cwbtc}
+            exp_annotations:
+              summary: 'Top up the cWBTC wallet. Its balance of 9999 cWBTC is below 10000 cWBTC'
+      - eval_time: 11m
+        alertname: FaucetCwbtcTokenLow
+        exp_alerts: []
+      - eval_time: 10m
         alertname: FaucetQueueBacklog
+        exp_alerts: []
+      - eval_time: 10m30s
+        alertname: FaucetQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, asset: ckb, state: queued}
+            exp_annotations:
+              summary: 'Faucet ckb queue has at least 100 claims or the oldest claim has waited over 15 minutes'
+      - eval_time: 11m
+        alertname: FaucetQueueBacklog
+        exp_alerts: []
+  - interval: 30s
+    input_series:
+      - series: 'ckb_faucet_rpc_tip_height'
+        values: '100 101x41 102'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: FaucetChainStalled
+        exp_alerts: []
+      - eval_time: 20m30s
+        alertname: FaucetChainStalled
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: 'Faucet RPC block height has not changed in the last 15 minutes. Check node synchronization'
+      - eval_time: 21m30s
+        alertname: FaucetChainStalled
         exp_alerts: []
