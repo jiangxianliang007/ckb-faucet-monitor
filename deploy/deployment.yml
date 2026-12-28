@@ -22,7 +22,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: monitor
-          image: ghcr.io/jiangxianliang007/ckb-faucet-monitor:sha-1d84d73
+          image: ghcr.io/jiangxianliang007/ckb-faucet-monitor:sha-e86b6d2
           ports:
             - {name: faucet-metrics, containerPort: 9108}
           envFrom:
