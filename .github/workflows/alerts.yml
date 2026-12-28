@@ -1,7 +1,7 @@
 name: Verify Prometheus rules
 on:
   push:
-    paths: ['deploy/alerts*.yml', 'deploy/prometheus.yml', '.github/workflows/alerts.yml']
+    paths: ['prometheus/**', '.github/workflows/alerts.yml']
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,7 +14,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate scrape config and evaluate alerts
-        working-directory: deploy
+        working-directory: prometheus
         run: |
           promtool() {
             docker run --rm -v "$PWD:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.16.0 "$@"

@@ -70,7 +70,7 @@ curl -fsS http://127.0.0.1:9108/metrics
 | cWBTC | 普通 CKB，用于容量和手续费 | 低于 1000 CKB |
 | cWBTC | cWBTC 代币 | 低于 1000 cWBTC |
 
-低余额持续 3 分钟告警。请按日常发放量调整 deploy/alerts.yml。普通 CKB 不含代币 Cell 中的容量。余额未扣除在途占用、确认数、费用和找零，不能保证下一笔发放成功。采集失败单独告警。
+低余额持续 3 分钟告警。请按日常发放量调整 prometheus/alerts.yml。普通 CKB 不含代币 Cell 中的容量。余额未扣除在途占用、确认数、费用和找零，不能保证下一笔发放成功。采集失败单独告警。
 
 | route | 请求 | 成功判定 |
 | --- | --- | --- |
@@ -85,15 +85,26 @@ curl -fsS http://127.0.0.1:9108/metrics
 
 ## Prometheus
 
-任选一种服务发现方式。使用已有 Service 注解发现，或合并 [静态目标](deploy/prometheus.yml) 至 Prometheus scrape_configs。Prometheus Operator 可按集群 selector 补齐 [ServiceMonitor](deploy/servicemonitor.yml) 的标签，确认可以发现 ckb-faucet 命名空间。
+`prometheus/` 存放采集配置、告警规则和测试文件。`deploy/` 中的 ServiceMonitor 需要集群已安装相应 CRD。
 
-[告警规则](deploy/alerts.yml) 通过 rule_files 加载，或将 groups 放入 PrometheusRule.spec。默认示例阈值为排队 100 笔或 5 分钟、组批及广播中的申请年龄 15 分钟、Indexer 落后超过 20 块。另有节点高度 5 分钟无变化告警。余额阈值请按发放量调整。需要强制开启统计接口的环境，可额外对 `ckb_faucet_stats_enabled == 0` 告警。
+任选一种服务发现方式。使用已有 Service 注解发现，或合并 [静态目标](prometheus/prometheus.yml) 至 Prometheus scrape_configs。Prometheus Operator 可按集群 selector 补齐 [ServiceMonitor](deploy/servicemonitor.yml) 的标签，确认可以发现 ckb-faucet 命名空间。
+
+[告警规则](prometheus/alerts.yml) 通过 rule_files 加载，或将 groups 放入 PrometheusRule.spec。默认示例阈值为排队 100 笔或 5 分钟、组批及广播中的申请年龄 15 分钟、Indexer 落后超过 20 块。另有节点高度 5 分钟无变化告警。余额阈值请按发放量调整。需要强制开启统计接口的环境，可额外对 `ckb_faucet_stats_enabled == 0` 告警。
+
+只将 `alerts.yml` 加载为告警规则。[alerts.test.yml](prometheus/alerts.test.yml) 供 promtool 测试使用。在仓库根目录执行以下命令可验证配置和规则。
+
+```bash
+cd prometheus
+promtool check config prometheus.yml
+promtool check rules alerts.yml
+promtool test rules alerts.test.yml
+```
 
 ## Grafana Dashboard
 
 1. 下载 [CKB Faucet Monitor JSON](grafana/ckb-faucet-monitor.json)，在 Grafana 的 **Dashboards → New → Import** 上传文件。
 2. 在看板顶部依次选择 Prometheus 数据源、Job 和 Instance。每次查看一个采集目标，避免把多个副本的钱包余额重复相加。
 
-默认显示最近 6 小时，每 30 秒刷新。首页的 Internal health 展示内网 `/healthz` 状态，Public API 展示公网 6 项探测的当前通过比例，钱包卡片按 [告警规则](deploy/alerts.yml) 的余额阈值着色。卡片反映当前值，告警还需满足持续时间条件。
+默认显示最近 6 小时，每 30 秒刷新。首页的 Internal health 展示内网 `/healthz` 状态，Public API 展示公网 6 项探测的当前通过比例，钱包卡片按 [告警规则](prometheus/alerts.yml) 的余额阈值着色。卡片反映当前值，告警还需满足持续时间条件。
 
 队列关闭时 Queue API 显示 OFF。未配置公网探测或采集失败时，相关面板可能没有数据。提交探测预期返回 HTTP 400，是否通过请看 Probe results。
