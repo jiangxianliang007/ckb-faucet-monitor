@@ -87,3 +87,12 @@ curl -fsS http://127.0.0.1:9108/metrics
 任选一种服务发现方式。使用已有 Service 注解发现，或合并 [静态目标](deploy/prometheus.yml) 至 Prometheus scrape_configs。Prometheus Operator 可按集群 selector 补齐 [ServiceMonitor](deploy/servicemonitor.yml) 的标签，确认可以发现 ckb-faucet 命名空间。
 
 [告警规则](deploy/alerts.yml) 通过 rule_files 加载，或将 groups 放入 PrometheusRule.spec。默认示例阈值为排队 100 笔或 5 分钟、组批及广播中的申请年龄 15 分钟、Indexer 落后超过 20 块。另有节点高度 5 分钟无变化告警。余额阈值请按发放量调整。需要强制开启统计接口的环境，可额外对 `ckb_faucet_stats_enabled == 0` 告警。
+
+## Grafana Dashboard
+
+1. 下载 [CKB Faucet Monitor JSON](grafana/ckb-faucet-monitor.json)，在 Grafana 的 **Dashboards → New → Import** 上传文件。
+2. 在看板顶部依次选择 Prometheus 数据源、Job 和 Instance。每次查看一个采集目标，避免把多个副本的钱包余额重复相加。
+
+默认显示最近 6 小时，每 30 秒刷新。首页展示内外网各 6 项探测的当前通过比例，钱包卡片按 [告警规则](deploy/alerts.yml) 的余额阈值着色。卡片反映当前值，告警还需满足持续时间条件。
+
+队列关闭时 Queue API 显示 OFF。未配置公网探测或采集失败时，相关面板可能没有数据。提交探测预期返回 HTTP 400，是否通过请看 Probe results。
