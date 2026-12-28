@@ -735,7 +735,7 @@
         "w": 8,
         "h": 4
       },
-      "description": "cWBTC tokens in the payout wallet. Top up below 1000 cWBTC. Pending spends are not deducted.",
+      "description": "cWBTC tokens in the payout wallet. Top up below 10000 cWBTC. Pending spends are not deducted.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -771,7 +771,7 @@
                 "color": "red"
               },
               {
-                "value": 1000,
+                "value": 10000,
                 "color": "green"
               }
             ]
@@ -950,7 +950,7 @@
         "w": 8,
         "h": 8
       },
-      "description": "cWBTC tokens in the payout wallet. Top up below 1000 cWBTC. Pending spends are not deducted.",
+      "description": "cWBTC tokens in the payout wallet. Top up below 10000 cWBTC. Pending spends are not deducted.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1142,7 +1142,7 @@
                 "color": "green"
               },
               {
-                "value": 301,
+                "value": 901,
                 "color": "red"
               }
             ]
@@ -1284,7 +1284,7 @@
                 "color": "green"
               },
               {
-                "value": 301,
+                "value": 901,
                 "color": "red"
               }
             ]
@@ -1463,7 +1463,7 @@
         "w": 12,
         "h": 8
       },
-      "description": "Age since claim creation. Check queued claims over 5 minutes and batched or broadcast claims over 15 minutes.",
+      "description": "Age since claim creation. Check claims older than 15 minutes in any pending state.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1535,7 +1535,7 @@
         "w": 12,
         "h": 8
       },
-      "description": "Age since claim creation. Check queued claims over 5 minutes and batched or broadcast claims over 15 minutes.",
+      "description": "Age since claim creation. Check claims older than 15 minutes in any pending state.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -1985,7 +1985,7 @@
     },
     {
       "type": "stat",
-      "title": "RPC height changes · 5m",
+      "title": "RPC height changes · 15m",
       "id": 34,
       "gridPos": {
         "x": 12,
@@ -2004,8 +2004,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "changes(ckb_faucet_rpc_tip_height{job=\"$job\",instance=\"$instance\"}[5m])",
-          "legendFormat": "RPC height changes · 5m",
+          "expr": "changes(ckb_faucet_rpc_tip_height{job=\"$job\",instance=\"$instance\"}[15m])",
+          "legendFormat": "RPC height changes · 15m",
           "instant": true,
           "range": false,
           "refId": "A",
